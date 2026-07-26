@@ -135,17 +135,16 @@ class _MainAppState extends State<_MainApp> {
       return;
     }
 
-    final picked = await _imagePicker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-    );
-    if (picked == null || !mounted) {
+    final pickedImages = await _imagePicker.pickMultiImage(imageQuality: 80);
+    if (pickedImages.isEmpty || !mounted) {
       return;
     }
 
+    final selectedPaths = pickedImages.take(10).map((x) => x.path).toList();
+
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (context) => CreatePhotoPostScreen(imagePath: picked.path),
+        builder: (context) => CreatePhotoPostScreen(imagePaths: selectedPaths),
       ),
     );
 

@@ -1,21 +1,20 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/constants/app_colors.dart';
-import '../../../core/widgets/app_button.dart';
-import '../../../core/widgets/avatar_widget.dart';
-import '../../../core/widgets/loading_widget.dart';
-import '../../../core/utils/initials.dart';
 import '../../../core/utils/tab_navigation_service.dart';
+import '../../../core/widgets/loading_widget.dart';
 import '../../../supabase_config.dart';
+import '../../auth/controllers/auth_controller.dart';
 import '../../feed/controllers/feed_controller.dart';
 import '../../messages/controllers/messages_controller.dart';
 import '../../search/controllers/search_controller.dart' as search_controller;
 import '../controllers/profile_controller.dart';
-import '../../auth/controllers/auth_controller.dart';
 import 'edit_profile_screen.dart';
 import 'photo_carousel_screen.dart';
 
@@ -40,9 +39,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (currentUserId == null) {
       return;
     }
-
-    debugPrint('Viewing profile: ${widget.userId}');
-    debugPrint('Logged in as: $currentUserId');
 
     await profileController.loadProfile(
       viewedUserId: widget.userId,
@@ -169,29 +165,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  BorderRadius _tileRadius(int index, int total) {
+    if (total == 0) {
+      return BorderRadius.zero;
+    }
+
+    final columns = 3;
+    final rows = ((total - 1) ~/ columns) + 1;
+    final firstRowMaxIndex = math.min(columns, total) - 1;
+    final bottomLeftIndex = (rows - 1) * columns;
+    final bottomRightIndex = total - 1;
+
+    return BorderRadius.only(
+      topLeft: index == 0 ? const Radius.circular(20) : Radius.zero,
+      topRight:
+          index == firstRowMaxIndex ? const Radius.circular(20) : Radius.zero,
+      bottomLeft:
+          index == bottomLeftIndex ? const Radius.circular(20) : Radius.zero,
+      bottomRight:
+          index == bottomRightIndex ? const Radius.circular(20) : Radius.zero,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentUserId = _supabase.auth.currentUser?.id;
     final isOwnProfile = widget.userId == currentUserId;
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: const SizedBox.shrink(),
-        centerTitle: true,
-        actions: [
-          if (isOwnProfile)
-            IconButton(
-              icon: const Icon(Icons.settings, color: Colors.white),
-              onPressed: _showSettingsSheet,
-            ),
-        ],
-      ),
       body: Consumer<ProfileController>(
         builder: (context, profileController, _) {
           if (profileController.isLoading) {
@@ -208,154 +210,231 @@ class _ProfileScreenState extends State<ProfileScreen> {
           }
 
           final user = profileController.user!;
+          final displayName =
+              user.fullName.trim().isNotEmpty ? user.fullName : user.username;
           final photoPosts =
               profileController.userPosts
-                  .where((post) => (post.imageUrl ?? '').trim().isNotEmpty)
+                  .where((post) => post.primaryImage.trim().isNotEmpty)
                   .toList();
-          final initials = getInitials(
-            user.fullName.trim().isNotEmpty ? user.fullName : user.username,
-          );
-          final topSectionHeight = MediaQuery.of(context).size.height * 0.5;
 
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: _ProfileBackgroundImage(imageUrl: user.avatarUrl),
+          return CustomScrollView(
+            scrollDirection: Axis.vertical,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            slivers: [
+              SliverAppBar(
+                pinned: true,
+                stretch: true,
+                expandedHeight: 380,
+                backgroundColor: AppColors.background,
+                surfaceTintColor: Colors.transparent,
+                iconTheme: const IconThemeData(color: Colors.white),
+                title: Text(
+                  '@${user.username}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                actions: [
+                  if (isOwnProfile)
+                    IconButton(
+                      icon: const Icon(Icons.settings, color: Colors.white),
+                      onPressed: _showSettingsSheet,
+                    ),
+                ],
+                flexibleSpace: FlexibleSpaceBar(
+                  collapseMode: CollapseMode.parallax,
+                  background: _ProfileCoverHeader(imageUrl: user.avatarUrl),
+                ),
               ),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.12),
-                        Colors.black.withValues(alpha: 0.3),
-                        AppColors.background.withValues(alpha: 0.8),
-                      ],
+              SliverToBoxAdapter(
+                child: Transform.translate(
+                  offset: const Offset(0, -58),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: _ProfileGlassCard(
+                      userFullName: displayName,
+                      username: user.username,
+                      bio: user.bio,
+                      postsCount: profileController.postsCount,
+                      followersCount: profileController.followersCount,
+                      followingCount: profileController.followingCount,
+                      isOwnProfile: isOwnProfile,
+                      isFollowedByMe: profileController.isFollowedByMe,
+                      onEditAvatar:
+                          profileController.isLoading
+                              ? null
+                              : _changeProfilePicture,
+                      onActionPressed: () {
+                        if (isOwnProfile) {
+                          _openEditProfile();
+                          return;
+                        }
+                        if (currentUserId == null) {
+                          return;
+                        }
+                        profileController.toggleFollow(user.id, currentUserId);
+                      },
                     ),
                   ),
                 ),
               ),
-              CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(child: SizedBox(height: topSectionHeight)),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    sliver: SliverToBoxAdapter(
-                      child: _FrostedProfileCard(
-                        userFullName: user.fullName,
-                        username: user.username,
-                        bio: user.bio,
-                        avatarUrl: user.avatarUrl,
-                        initials: initials,
-                        postsCount: profileController.postsCount,
-                        followersCount: profileController.followersCount,
-                        followingCount: profileController.followingCount,
-                        isOwnProfile: isOwnProfile,
-                        isFollowedByMe: profileController.isFollowedByMe,
-                        onEditAvatar:
-                            profileController.isLoading
-                                ? null
-                                : _changeProfilePicture,
-                        onActionPressed: () {
-                          if (isOwnProfile) {
-                            _openEditProfile();
+              if (photoPosts.isNotEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+                  sliver: SliverGrid(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          crossAxisSpacing: 2,
+                          mainAxisSpacing: 2,
+                          childAspectRatio: 1,
+                        ),
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final post = photoPosts[index];
+                      final imageUrl = post.primaryImage;
+
+                      return GestureDetector(
+                        onTap: () {
+                          if (post.id.isEmpty) {
                             return;
                           }
-                          if (currentUserId == null) {
-                            return;
-                          }
-                          profileController.toggleFollow(
-                            user.id,
-                            currentUserId,
+
+                          final postsWithProfile =
+                              photoPosts
+                                  .map(
+                                    (p) =>
+                                        p.profile == null &&
+                                                profileController.user != null
+                                            ? p.copyWith(
+                                              profile: profileController.user,
+                                            )
+                                            : p,
+                                  )
+                                  .toList();
+
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder:
+                                  (_) => PhotoCarouselScreen(
+                                    posts: postsWithProfile,
+                                    initialIndex: index,
+                                    onCommentCountChanged: (postId, count) {
+                                      context
+                                          .read<FeedController>()
+                                          .updateCommentCount(postId, count);
+                                      context
+                                          .read<ProfileController>()
+                                          .updateCommentCountLocally(
+                                            postId,
+                                            count,
+                                          );
+                                    },
+                                  ),
+                            ),
                           );
                         },
-                      ),
-                    ),
-                  ),
-                  if (photoPosts.isNotEmpty)
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      sliver: SliverGrid(
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final post = photoPosts[index];
-                          final imageUrl = post.imageUrl ?? '';
-                          return GestureDetector(
-                            onTap: () {
-                              if (post.id.isEmpty) {
-                                return;
-                              }
-
-                              // Ensure all posts have the profile attached
-                              final postsWithProfile =
-                                  photoPosts
-                                      .map(
-                                        (p) =>
-                                            p.profile == null &&
-                                                    profileController.user !=
-                                                        null
-                                                ? p.copyWith(
-                                                  profile:
-                                                      profileController.user,
-                                                )
-                                                : p,
-                                      )
-                                      .toList();
-
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder:
-                                      (_) => PhotoCarouselScreen(
-                                        posts: postsWithProfile,
-                                        initialIndex: index,
-                                      ),
+                        child: ClipRRect(
+                          borderRadius: _tileRadius(index, photoPosts.length),
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                child: CachedNetworkImage(
+                                  imageUrl: imageUrl,
+                                  fit: BoxFit.cover,
+                                  placeholder:
+                                      (_, __) =>
+                                          Container(color: AppColors.surface),
+                                  errorWidget:
+                                      (_, __, ___) =>
+                                          Container(color: AppColors.surface),
                                 ),
-                              );
-                            },
-                            child: CachedNetworkImage(
-                              imageUrl: imageUrl,
-                              fit: BoxFit.cover,
-                              placeholder:
-                                  (_, __) =>
-                                      Container(color: AppColors.surface),
-                              errorWidget:
-                                  (_, __, ___) =>
-                                      Container(color: AppColors.surface),
-                            ),
-                          );
-                        }, childCount: photoPosts.length),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              crossAxisSpacing: 2,
-                              mainAxisSpacing: 2,
-                              childAspectRatio: 1,
-                            ),
-                      ),
-                    )
-                  else
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          'No photo posts yet',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.75),
-                            fontSize: 14,
+                              ),
+                              if (post.hasMultipleImages)
+                                Positioned(
+                                  right: 6,
+                                  top: 6,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.55,
+                                      ),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Icon(
+                                      Icons.collections_outlined,
+                                      color: Colors.white,
+                                      size: 14,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                          textAlign: TextAlign.center,
+                        ),
+                      );
+                    }, childCount: photoPosts.length),
+                  ),
+                )
+              else
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
+                      child: Text(
+                        'No photo posts yet',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.75),
+                          fontSize: 14,
                         ),
                       ),
                     ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                ],
-              ),
+                  ),
+                ),
             ],
           );
         },
       ),
+    );
+  }
+}
+
+class _ProfileCoverHeader extends StatelessWidget {
+  final String? imageUrl;
+
+  const _ProfileCoverHeader({required this.imageUrl});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _ProfileBackgroundImage(imageUrl: imageUrl),
+        BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(color: Colors.black.withValues(alpha: 0.16)),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.black.withValues(alpha: 0.12),
+                Colors.black.withValues(alpha: 0.36),
+                AppColors.background.withValues(alpha: 0.9),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -381,12 +460,10 @@ class _ProfileBackgroundImage extends StatelessWidget {
   }
 }
 
-class _FrostedProfileCard extends StatelessWidget {
+class _ProfileGlassCard extends StatelessWidget {
   final String userFullName;
   final String username;
   final String? bio;
-  final String? avatarUrl;
-  final String initials;
   final int postsCount;
   final int followersCount;
   final int followingCount;
@@ -395,12 +472,10 @@ class _FrostedProfileCard extends StatelessWidget {
   final VoidCallback? onEditAvatar;
   final VoidCallback onActionPressed;
 
-  const _FrostedProfileCard({
+  const _ProfileGlassCard({
     required this.userFullName,
     required this.username,
     required this.bio,
-    required this.avatarUrl,
-    required this.initials,
     required this.postsCount,
     required this.followersCount,
     required this.followingCount,
@@ -413,85 +488,81 @@ class _FrostedProfileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(30),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
         child: Container(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.48),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            color: Colors.black.withValues(alpha: 0.44),
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Align(
+                alignment: Alignment.center,
+                child: Container(
+                  width: 46,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.8),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      AvatarWidget(
-                        imageUrl: avatarUrl,
-                        initials: initials,
-                        size: 72,
-                      ),
-                      if (isOwnProfile)
-                        Positioned(
-                          bottom: -4,
-                          right: -4,
-                          child: GestureDetector(
-                            onTap: onEditAvatar,
-                            child: Container(
-                              width: 28,
-                              height: 28,
-                              decoration: BoxDecoration(
-                                color: AppColors.accent,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.black,
-                                  width: 2,
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.edit,
-                                size: 14,
-                                color: AppColors.background,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(width: 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        const SizedBox(height: 3),
                         Text(
-                          userFullName.trim().isNotEmpty
-                              ? userFullName
-                              : username,
+                          userFullName,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 30,
+                            fontSize: 52,
                             fontWeight: FontWeight.w700,
-                            height: 1.1,
+                            height: 1.12,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         Text(
                           '@$username',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.75),
-                            fontSize: 14,
+                            color: Colors.white.withValues(alpha: 0.76),
+                            fontSize: 16,
                             fontWeight: FontWeight.w500,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
                   ),
+                  if (isOwnProfile)
+                    GestureDetector(
+                      onTap: onEditAvatar,
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.photo_camera_outlined,
+                          size: 17,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
                 ],
               ),
               if ((bio ?? '').trim().isNotEmpty) ...[
@@ -499,45 +570,37 @@ class _FrostedProfileCard extends StatelessWidget {
                 Text(
                   bio!.trim(),
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.92),
-                    fontSize: 14,
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontSize: 15,
                     height: 1.35,
                   ),
                 ),
               ],
-              const SizedBox(height: 22),
+              const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(
-                    child: _GlassStatItem(
+                    child: _StatValue(
                       label: 'Followers',
-                      value: followersCount.toString(),
+                      value: followersCount,
                     ),
                   ),
                   Expanded(
-                    child: _GlassStatItem(
+                    child: _StatValue(
                       label: 'Following',
-                      value: followingCount.toString(),
+                      value: followingCount,
                     ),
                   ),
                   Expanded(
-                    child: _GlassStatItem(
-                      label: 'Posts',
-                      value: postsCount.toString(),
-                    ),
+                    child: _StatValue(label: 'Creations', value: postsCount),
                   ),
                 ],
               ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                child: AppButton(
-                  label:
-                      isOwnProfile
-                          ? 'Edit Profile'
-                          : (isFollowedByMe ? 'Unfollow' : 'Follow'),
-                  onPressed: onActionPressed,
-                ),
+              const SizedBox(height: 18),
+              _ProfileActionButton(
+                isOwnProfile: isOwnProfile,
+                isFollowedByMe: isFollowedByMe,
+                onPressed: onActionPressed,
               ),
             ],
           ),
@@ -547,22 +610,22 @@ class _FrostedProfileCard extends StatelessWidget {
   }
 }
 
-class _GlassStatItem extends StatelessWidget {
+class _StatValue extends StatelessWidget {
   final String label;
-  final String value;
+  final int value;
 
-  const _GlassStatItem({required this.label, required this.value});
+  const _StatValue({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
-          value,
+          value.toString(),
           style: const TextStyle(
             color: Colors.white,
-            fontSize: 20,
+            fontSize: 24,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -576,6 +639,68 @@ class _GlassStatItem extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ProfileActionButton extends StatelessWidget {
+  final bool isOwnProfile;
+  final bool isFollowedByMe;
+  final VoidCallback onPressed;
+
+  const _ProfileActionButton({
+    required this.isOwnProfile,
+    required this.isFollowedByMe,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final borderRadius = BorderRadius.circular(14);
+    final label =
+        isOwnProfile
+            ? 'Edit Profile'
+            : (isFollowedByMe ? 'Following' : 'Follow');
+
+    final decoration =
+        isOwnProfile
+            ? BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.38),
+              borderRadius: borderRadius,
+              border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+            )
+            : BoxDecoration(
+              borderRadius: borderRadius,
+              gradient: const LinearGradient(
+                colors: [Color(0xFFFF4D8D), Color(0xFFFF9A3C)],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+              ),
+            );
+
+    return DecoratedBox(
+      decoration: decoration,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: borderRadius,
+          onTap: onPressed,
+          child: SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: Center(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -7,6 +7,7 @@ import '../../../core/widgets/avatar_widget.dart';
 import '../../../core/utils/time_ago.dart';
 import '../../comments/controllers/comments_controller.dart';
 import '../../comments/screens/comments_screen.dart';
+import '../controllers/feed_controller.dart';
 import '../../../models/post_model.dart';
 
 class PostCard extends StatelessWidget {
@@ -31,6 +32,10 @@ class PostCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final initials = getInitials(
       post.profile?.fullName ?? post.profile?.username,
+    );
+    final feedController = context.read<FeedController>();
+    final liveCommentCount = context.select<FeedController, int>(
+      (controller) => controller.commentCounts[post.id] ?? post.commentCount,
     );
 
     return Container(
@@ -145,22 +150,9 @@ class PostCard extends StatelessWidget {
               maxLines: null,
             ),
           // Post image if exists
-          if (post.imageUrl != null && post.imageUrl!.isNotEmpty) ...[
+          if (post.primaryImage.trim().isNotEmpty) ...[
             const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                post.imageUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  return Container(
-                    height: 200,
-                    color: AppColors.background,
-                    child: const Center(child: Text('Image not found')),
-                  );
-                },
-              ),
-            ),
+            _PostMediaCarousel(post: post),
           ],
           const SizedBox(height: 12),
           // Engagement metrics
@@ -185,8 +177,8 @@ class PostCard extends StatelessWidget {
               ),
               const SizedBox(width: 24),
               GestureDetector(
-                onTap: () {
-                  Navigator.push(
+                onTap: () async {
+                  final result = await Navigator.push<int>(
                     context,
                     MaterialPageRoute(
                       builder:
@@ -194,11 +186,17 @@ class PostCard extends StatelessWidget {
                             create: (_) => CommentsController(),
                             child: CommentsScreen(
                               postId: post.id,
-                              postImageUrl: post.imageUrl,
+                              postImageUrl: post.primaryImage,
                             ),
                           ),
                     ),
                   );
+
+                  if (result != null) {
+                    feedController.updateCommentCount(post.id, result);
+                  } else {
+                    await feedController.fetchCommentCount(post.id);
+                  }
                 },
                 child: Row(
                   children: [
@@ -209,7 +207,7 @@ class PostCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      post.commentCount.toString(),
+                      liveCommentCount.toString(),
                       style: AppTextStyles.bodySmall,
                     ),
                   ],
@@ -219,6 +217,121 @@ class PostCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _PostMediaCarousel extends StatefulWidget {
+  final PostModel post;
+
+  const _PostMediaCarousel({required this.post});
+
+  @override
+  State<_PostMediaCarousel> createState() => _PostMediaCarouselState();
+}
+
+class _PostMediaCarouselState extends State<_PostMediaCarousel> {
+  late final PageController _pageController;
+  int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController();
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrls =
+        widget.post.imageUrls.isNotEmpty
+            ? widget.post.imageUrls
+            : [widget.post.primaryImage];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: SizedBox(
+            height: 320,
+            child: Stack(
+              children: [
+                PageView.builder(
+                  controller: _pageController,
+                  itemCount: imageUrls.length,
+                  onPageChanged: (index) {
+                    setState(() {
+                      _currentIndex = index;
+                    });
+                  },
+                  itemBuilder: (context, index) {
+                    final imageUrl = imageUrls[index];
+                    return Image.network(
+                      imageUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) {
+                        return Container(
+                          color: AppColors.background,
+                          child: const Center(child: Text('Image not found')),
+                        );
+                      },
+                    );
+                  },
+                ),
+                if (widget.post.hasMultipleImages)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${_currentIndex + 1}/${imageUrls.length}',
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (widget.post.hasMultipleImages)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(imageUrls.length, (index) {
+                final isActive = index == _currentIndex;
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: isActive ? 8 : 6,
+                  height: isActive ? 8 : 6,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color:
+                        isActive
+                            ? AppColors.accent
+                            : AppColors.muted.withValues(alpha: 0.45),
+                  ),
+                );
+              }),
+            ),
+          ),
+      ],
     );
   }
 }

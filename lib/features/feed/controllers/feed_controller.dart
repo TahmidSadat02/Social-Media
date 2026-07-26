@@ -10,11 +10,13 @@ class FeedController extends ChangeNotifier {
   final supabase = SupabaseConfig.client;
 
   List<PostModel> _posts = [];
+  final Map<String, int> _commentCounts = <String, int>{};
   bool _isLoading = false;
   bool _isComposing = false;
   String? _error;
 
   List<PostModel> get posts => _posts;
+  Map<String, int> get commentCounts => _commentCounts;
   bool get isLoading => _isLoading;
   bool get isComposing => _isComposing;
   String? get error => _error;
@@ -28,7 +30,7 @@ class FeedController extends ChangeNotifier {
       // Get posts with user profile info
       final response = await supabase
           .from('posts')
-          .select('*, profiles(*), likes(*), comments(id)')
+          .select('*, profiles(*), likes(*), comments(id), post_images(*)')
           .order('created_at', ascending: false);
 
       // Check if current user has liked each post
@@ -52,6 +54,12 @@ class FeedController extends ChangeNotifier {
             // Get likes count for this post
             return PostModel.fromJson(postData);
           }).toList();
+
+      _commentCounts
+        ..clear()
+        ..addEntries(
+          _posts.map((post) => MapEntry(post.id, post.commentCount)),
+        );
 
       // TODO: Fetch likes count for each post (optimization)
       try {
@@ -170,7 +178,7 @@ class FeedController extends ChangeNotifier {
 
   Future<PostModel?> createPhotoPost({
     required String userId,
-    required Uint8List imageBytes,
+    required List<Uint8List> imageBytesList,
     String? caption,
   }) async {
     try {
@@ -178,36 +186,67 @@ class FeedController extends ChangeNotifier {
       _error = null;
       notifyListeners();
 
-      final fileName = '${userId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      if (imageBytesList.isEmpty) {
+        _error = 'Please select at least one image';
+        return null;
+      }
 
-      await supabase.storage
-          .from('posts')
-          .uploadBinary(
-            fileName,
-            imageBytes,
-            fileOptions: const FileOptions(contentType: 'image/jpeg'),
-          );
-
-      final imageUrl = supabase.storage.from('posts').getPublicUrl(fileName);
       final postId = const Uuid().v4();
 
       await supabase.from('posts').insert({
         'id': postId,
         'user_id': userId,
         'content': (caption ?? '').trim(),
-        'image_url': imageUrl,
+        'image_url': null,
         'created_at': DateTime.now().toIso8601String(),
       });
+
+      final uploadedUrls = <String>[];
+
+      for (int index = 0; index < imageBytesList.length; index++) {
+        final fileName =
+            '${userId}_${DateTime.now().millisecondsSinceEpoch}_$index.jpg';
+
+        await supabase.storage
+            .from('posts')
+            .uploadBinary(
+              fileName,
+              imageBytesList[index],
+              fileOptions: const FileOptions(contentType: 'image/jpeg'),
+            );
+
+        uploadedUrls.add(supabase.storage.from('posts').getPublicUrl(fileName));
+      }
+
+      final primaryImageUrl = uploadedUrls.first;
+
+      await supabase
+          .from('posts')
+          .update({'image_url': primaryImageUrl})
+          .eq('id', postId);
+
+      await supabase
+          .from('post_images')
+          .insert(
+            uploadedUrls.asMap().entries.map((entry) {
+              return {
+                'post_id': postId,
+                'image_url': entry.value,
+                'position': entry.key,
+              };
+            }).toList(),
+          );
 
       final postResponse =
           await supabase
               .from('posts')
-              .select('*, profiles(*), likes(*), comments(id)')
+              .select('*, profiles(*), likes(*), comments(id), post_images(*)')
               .eq('id', postId)
               .single();
 
       final createdPost = PostModel.fromJson(postResponse);
       _posts.insert(0, createdPost);
+      _commentCounts[createdPost.id] = createdPost.commentCount;
       return createdPost;
     } catch (e) {
       _error = e.toString();
@@ -225,15 +264,26 @@ class FeedController extends ChangeNotifier {
       final post = _posts[postIndex];
 
       // Delete image from storage if it exists
-      if (post.imageUrl != null && post.imageUrl!.isNotEmpty) {
-        try {
-          // Extract file name from public URL
-          // URL format: https://.../.../storage/v1/object/public/posts/filename
-          final uri = Uri.parse(post.imageUrl!);
-          final pathSegments = uri.pathSegments;
-          final fileName = pathSegments.last;
+      final urlsToDelete =
+          post.imageUrls.isNotEmpty
+              ? post.imageUrls
+              : ((post.imageUrl ?? '').isNotEmpty
+                  ? [post.imageUrl!]
+                  : <String>[]);
 
-          await supabase.storage.from('posts').remove([fileName]);
+      if (urlsToDelete.isNotEmpty) {
+        try {
+          final fileNames = <String>[];
+          for (final url in urlsToDelete) {
+            final uri = Uri.parse(url);
+            if (uri.pathSegments.isNotEmpty) {
+              fileNames.add(uri.pathSegments.last);
+            }
+          }
+
+          if (fileNames.isNotEmpty) {
+            await supabase.storage.from('posts').remove(fileNames);
+          }
         } catch (_) {
           // Continue deletion even if image deletion fails
         }
@@ -244,6 +294,7 @@ class FeedController extends ChangeNotifier {
 
       // Remove from local list
       _posts.removeWhere((p) => p.id == postId);
+      _commentCounts.remove(postId);
       notifyListeners();
       return true;
     } catch (e) {
@@ -258,8 +309,32 @@ class FeedController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<int> fetchCommentCount(String postId) async {
+    final response = await supabase
+        .from('comments')
+        .select('id')
+        .eq('post_id', postId)
+        .count(CountOption.exact);
+
+    _commentCounts[postId] = response.count;
+    notifyListeners();
+    return response.count;
+  }
+
+  void updateCommentCount(String postId, int count) {
+    _commentCounts[postId] = count;
+
+    final index = _posts.indexWhere((post) => post.id == postId);
+    if (index != -1) {
+      _posts[index] = _posts[index].copyWith(commentCount: count);
+    }
+
+    notifyListeners();
+  }
+
   void resetState() {
     _posts = [];
+    _commentCounts.clear();
     _isLoading = false;
     _isComposing = false;
     _error = null;

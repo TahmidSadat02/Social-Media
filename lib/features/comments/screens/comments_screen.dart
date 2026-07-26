@@ -24,6 +24,11 @@ class CommentsScreen extends StatefulWidget {
 class _CommentsScreenState extends State<CommentsScreen> {
   final FocusNode _inputFocusNode = FocusNode();
 
+  void _popWithCommentCount() {
+    final count = context.read<CommentsController>().totalCommentCount;
+    Navigator.of(context).pop(count);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -44,148 +49,158 @@ class _CommentsScreenState extends State<CommentsScreen> {
     final currentUserId = currentUser?.id;
     final currentUserInitials = getInitials(currentUser?.email ?? 'Me');
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      resizeToAvoidBottomInset: true,
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        automaticallyImplyLeading: (widget.postImageUrl ?? '').isEmpty,
-        leadingWidth: (widget.postImageUrl ?? '').isNotEmpty ? 96 : null,
-        leading: _buildLeadingWithThumbnail(context),
-        title: Text('Comments', style: AppTextStyles.heading3),
-      ),
-      body: Consumer<CommentsController>(
-        builder: (context, controller, _) {
-          return Column(
-            children: [
-              Expanded(
-                child: _buildCommentsBody(
-                  context: context,
-                  controller: controller,
-                  currentUserId: currentUserId,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          return;
+        }
+        _popWithCommentCount();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        resizeToAvoidBottomInset: true,
+        appBar: AppBar(
+          backgroundColor: AppColors.surface,
+          automaticallyImplyLeading: (widget.postImageUrl ?? '').isEmpty,
+          leadingWidth: (widget.postImageUrl ?? '').isNotEmpty ? 96 : null,
+          leading: _buildLeadingWithThumbnail(context),
+          title: Text('Comments', style: AppTextStyles.heading3),
+        ),
+        body: Consumer<CommentsController>(
+          builder: (context, controller, _) {
+            return Column(
+              children: [
+                Expanded(
+                  child: _buildCommentsBody(
+                    context: context,
+                    controller: controller,
+                    currentUserId: currentUserId,
+                  ),
                 ),
-              ),
-              SafeArea(
-                top: false,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  color: AppColors.surface,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (controller.replyingToUsername != null)
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.background,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: AppColors.accent.withValues(alpha: 0.35),
+                SafeArea(
+                  top: false,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    color: AppColors.surface,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (controller.replyingToUsername != null)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.background,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppColors.accent.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: RichText(
+                                    text: TextSpan(
+                                      style: AppTextStyles.bodySmall,
+                                      children: [
+                                        const TextSpan(text: 'Replying to '),
+                                        TextSpan(
+                                          text:
+                                              '@${controller.replyingToUsername}',
+                                          style: AppTextStyles.bodySmall
+                                              .copyWith(
+                                                color: AppColors.accent,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: controller.cancelReply,
+                                  child: Icon(
+                                    Icons.close,
+                                    size: 18,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: RichText(
-                                  text: TextSpan(
-                                    style: AppTextStyles.bodySmall,
-                                    children: [
-                                      const TextSpan(text: 'Replying to '),
-                                      TextSpan(
-                                        text:
-                                            '@${controller.replyingToUsername}',
-                                        style: AppTextStyles.bodySmall.copyWith(
-                                          color: AppColors.accent,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            AvatarWidget(
+                              imageUrl: null,
+                              initials: currentUserInitials,
+                              size: 32,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: controller.inputController,
+                                focusNode: _inputFocusNode,
+                                minLines: 1,
+                                maxLines: 4,
+                                textInputAction: TextInputAction.send,
+                                onSubmitted: (_) {
+                                  controller.addComment(widget.postId);
+                                },
+                                style: AppTextStyles.bodyMedium,
+                                decoration: InputDecoration(
+                                  hintText:
+                                      controller.replyingToUsername == null
+                                          ? 'Add a comment...'
+                                          : 'Reply to @${controller.replyingToUsername}...',
+                                  hintStyle: AppTextStyles.bodyMedium.copyWith(
+                                    color: AppColors.muted,
+                                  ),
+                                  filled: true,
+                                  fillColor: AppColors.background,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide.none,
                                   ),
                                 ),
                               ),
-                              GestureDetector(
-                                onTap: controller.cancelReply,
-                                child: Icon(
-                                  Icons.close,
+                            ),
+                            const SizedBox(width: 8),
+                            GestureDetector(
+                              onTap: () => controller.addComment(widget.postId),
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: AppColors.accent,
+                                ),
+                                child: const Icon(
+                                  Icons.send_rounded,
                                   size: 18,
-                                  color: AppColors.muted,
+                                  color: AppColors.background,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          AvatarWidget(
-                            imageUrl: null,
-                            initials: currentUserInitials,
-                            size: 32,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: controller.inputController,
-                              focusNode: _inputFocusNode,
-                              minLines: 1,
-                              maxLines: 4,
-                              textInputAction: TextInputAction.send,
-                              onSubmitted: (_) {
-                                controller.addComment(widget.postId);
-                              },
-                              style: AppTextStyles.bodyMedium,
-                              decoration: InputDecoration(
-                                hintText:
-                                    controller.replyingToUsername == null
-                                        ? 'Add a comment...'
-                                        : 'Reply to @${controller.replyingToUsername}...',
-                                hintStyle: AppTextStyles.bodyMedium.copyWith(
-                                  color: AppColors.muted,
-                                ),
-                                filled: true,
-                                fillColor: AppColors.background,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide.none,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          GestureDetector(
-                            onTap: () => controller.addComment(widget.postId),
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: AppColors.accent,
-                              ),
-                              child: const Icon(
-                                Icons.send_rounded,
-                                size: 18,
-                                color: AppColors.background,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -199,7 +214,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
       children: [
         IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _popWithCommentCount,
         ),
         ClipRRect(
           borderRadius: BorderRadius.circular(8),

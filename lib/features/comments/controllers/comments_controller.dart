@@ -15,6 +15,11 @@ class CommentsController extends ChangeNotifier {
 
   String? _activePostId;
 
+  int get totalCommentCount => topLevelComments.fold(
+    0,
+    (sum, comment) => sum + 1 + comment.replies.length,
+  );
+
   Future<void> fetchComments(String postId) async {
     _activePostId = postId;
 
@@ -95,16 +100,36 @@ class CommentsController extends ChangeNotifier {
       }
     }
 
-    await supabase.from('comments').insert({
-      'post_id': postId,
-      'user_id': currentUserId,
-      'parent_id': parentId,
-      'content': content,
-    });
+    final insertedRow =
+        await supabase
+            .from('comments')
+            .insert({
+              'post_id': postId,
+              'user_id': currentUserId,
+              'parent_id': parentId,
+              'content': content,
+            })
+            .select('*, profiles(*)')
+            .single();
+
+    final newComment = CommentModel.fromJson(insertedRow);
+    if (parentId == null) {
+      topLevelComments = [...topLevelComments, newComment];
+    } else {
+      topLevelComments =
+          topLevelComments.map((comment) {
+            if (comment.id != parentId) {
+              return comment;
+            }
+            return comment.copyWith(replies: [...comment.replies, newComment]);
+          }).toList();
+      expandedReplies[parentId] = true;
+    }
+
+    notifyListeners();
 
     inputController.clear();
     cancelReply();
-    await fetchComments(postId);
   }
 
   Future<void> deleteComment(String commentId) async {

@@ -58,7 +58,7 @@ class ProfileController extends ChangeNotifier {
       // Load user posts
       final postsResponse = await supabase
           .from('posts')
-          .select('*, profiles(*), likes(*)')
+          .select('*, profiles(*), likes(*), comments(id), post_images(*)')
           .eq('user_id', viewedUserId)
           .order('created_at', ascending: false);
 
@@ -139,6 +139,10 @@ class ProfileController extends ChangeNotifier {
                       userId: (newRecord['user_id'] ?? viewedUserId).toString(),
                       content: newRecord['content'] as String?,
                       imageUrl: newRecord['image_url'] as String?,
+                      imageUrls:
+                          (newRecord['image_url'] as String?) != null
+                              ? [(newRecord['image_url'] as String).trim()]
+                              : const [],
                       createdAt: createdAt,
                       likesCount: 0,
                       commentCount: 0,
@@ -175,6 +179,10 @@ class ProfileController extends ChangeNotifier {
                   _userPosts[index] = _userPosts[index].copyWith(
                     content: newRecord['content'] as String?,
                     imageUrl: newRecord['image_url'] as String?,
+                    imageUrls:
+                        (newRecord['image_url'] as String?) != null
+                            ? [(newRecord['image_url'] as String).trim()]
+                            : _userPosts[index].imageUrls,
                     createdAt: createdAt,
                   );
                   notifyListeners();
@@ -297,13 +305,25 @@ class ProfileController extends ChangeNotifier {
       if (postIndex == -1) return;
       final post = _userPosts[postIndex];
 
-      if (post.imageUrl != null && post.imageUrl!.isNotEmpty) {
+      final urlsToDelete =
+          post.imageUrls.isNotEmpty
+              ? post.imageUrls
+              : ((post.imageUrl ?? '').isNotEmpty
+                  ? [post.imageUrl!]
+                  : <String>[]);
+
+      if (urlsToDelete.isNotEmpty) {
         try {
-          final uri = Uri.parse(post.imageUrl!);
-          final fileName =
-              uri.pathSegments.isNotEmpty ? uri.pathSegments.last : '';
-          if (fileName.isNotEmpty) {
-            await supabase.storage.from('posts').remove([fileName]);
+          final fileNames = <String>[];
+          for (final url in urlsToDelete) {
+            final uri = Uri.parse(url);
+            if (uri.pathSegments.isNotEmpty) {
+              fileNames.add(uri.pathSegments.last);
+            }
+          }
+
+          if (fileNames.isNotEmpty) {
+            await supabase.storage.from('posts').remove(fileNames);
           }
         } catch (_) {
           // Keep going even if storage cleanup fails.
@@ -344,6 +364,16 @@ class ProfileController extends ChangeNotifier {
     }
 
     _postsCount = _userPosts.length;
+    notifyListeners();
+  }
+
+  void updateCommentCountLocally(String postId, int count) {
+    final index = _userPosts.indexWhere((post) => post.id == postId);
+    if (index == -1) {
+      return;
+    }
+
+    _userPosts[index] = _userPosts[index].copyWith(commentCount: count);
     notifyListeners();
   }
 

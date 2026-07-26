@@ -1,24 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:uuid/uuid.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/utils/navigation_helper.dart';
 import '../../../core/utils/time_ago.dart';
 import '../../../models/post_model.dart';
-import '../../../supabase_config.dart';
+import '../../auth/controllers/auth_controller.dart';
+import '../../feed/controllers/feed_controller.dart';
 import '../../comments/controllers/comments_controller.dart';
 import '../../comments/screens/comments_screen.dart';
 
 class PhotoCarouselScreen extends StatefulWidget {
   final List<PostModel> posts;
   final int initialIndex;
+  final void Function(String postId, int count)? onCommentCountChanged;
 
   const PhotoCarouselScreen({
     super.key,
     required this.posts,
     this.initialIndex = 0,
+    this.onCommentCountChanged,
   });
 
   @override
@@ -26,13 +29,16 @@ class PhotoCarouselScreen extends StatefulWidget {
 }
 
 class _PhotoCarouselScreenState extends State<PhotoCarouselScreen> {
-  late PageController _pageController;
+  late final PageController _pageController;
   late int _currentIndex;
 
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex.clamp(0, widget.posts.length - 1);
+    _currentIndex =
+        widget.posts.isEmpty
+            ? 0
+            : widget.initialIndex.clamp(0, widget.posts.length - 1);
     _pageController = PageController(initialPage: _currentIndex);
   }
 
@@ -44,6 +50,20 @@ class _PhotoCarouselScreenState extends State<PhotoCarouselScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.posts.isEmpty) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          backgroundColor: AppColors.surface,
+          title: const Text('Post'),
+          centerTitle: true,
+        ),
+        body: Center(
+          child: Text('No post available', style: AppTextStyles.bodyMedium),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -57,6 +77,9 @@ class _PhotoCarouselScreenState extends State<PhotoCarouselScreen> {
       body: PageView.builder(
         controller: _pageController,
         onPageChanged: (index) {
+          if (!mounted) {
+            return;
+          }
           setState(() {
             _currentIndex = index;
           });
@@ -64,7 +87,10 @@ class _PhotoCarouselScreenState extends State<PhotoCarouselScreen> {
         itemCount: widget.posts.length,
         itemBuilder: (context, index) {
           final post = widget.posts[index];
-          return _PostDetailPage(post: post);
+          return _PostDetailPage(
+            post: post,
+            onCommentCountChanged: widget.onCommentCountChanged,
+          );
         },
       ),
     );
@@ -73,20 +99,28 @@ class _PhotoCarouselScreenState extends State<PhotoCarouselScreen> {
 
 class _PostDetailPage extends StatefulWidget {
   final PostModel post;
+  final void Function(String postId, int count)? onCommentCountChanged;
 
-  const _PostDetailPage({required this.post});
+  const _PostDetailPage({required this.post, this.onCommentCountChanged});
 
   @override
   State<_PostDetailPage> createState() => _PostDetailPageState();
 }
 
 class _PostDetailPageState extends State<_PostDetailPage> {
-  final supabase = SupabaseConfig.client;
   late int _commentCount;
   late int _likesCount;
   late bool _isLikedByMe;
-  RealtimeChannel? _commentsChannel;
-  RealtimeChannel? _likesChannel;
+  late final PageController _mediaPageController;
+  int _mediaIndex = 0;
+
+  List<String> get _imageUrls {
+    if (widget.post.imageUrls.isNotEmpty) {
+      return widget.post.imageUrls;
+    }
+    final primary = widget.post.primaryImage.trim();
+    return primary.isNotEmpty ? [primary] : const <String>[];
+  }
 
   @override
   void initState() {
@@ -94,108 +128,11 @@ class _PostDetailPageState extends State<_PostDetailPage> {
     _commentCount = widget.post.commentCount;
     _likesCount = widget.post.likesCount;
     _isLikedByMe = widget.post.isLikedByMe;
-    _subscribeToComments();
-    _subscribeToLikes();
-  }
-
-  void _subscribeToComments() {
-    _commentsChannel = supabase.channel(
-      'comments:post_id=eq.${widget.post.id}',
-    );
-
-    _commentsChannel!.onPostgresChanges(
-      event: PostgresChangeEvent.all,
-      schema: 'public',
-      table: 'comments',
-      callback: (payload) {
-        if (mounted) {
-          final eventType = payload.eventType;
-          if (eventType == PostgresChangeEvent.insert) {
-            final postId = (payload.newRecord['post_id'] ?? '').toString();
-            if (postId == widget.post.id) {
-              setState(() {
-                _commentCount++;
-              });
-            }
-          } else if (eventType == PostgresChangeEvent.delete) {
-            final postId = (payload.oldRecord['post_id'] ?? '').toString();
-            if (postId == widget.post.id) {
-              setState(() {
-                if (_commentCount > 0) {
-                  _commentCount--;
-                }
-              });
-            }
-          }
-        }
-      },
-    );
-
-    _commentsChannel!.subscribe();
-  }
-
-  void _unsubscribeFromComments() {
-    _commentsChannel?.unsubscribe();
-    supabase.realtime.removeChannel(_commentsChannel!);
-  }
-
-  void _subscribeToLikes() {
-    _likesChannel = supabase.channel(
-      'likes:post_id=eq.${widget.post.id}',
-    );
-
-    _likesChannel!.onPostgresChanges(
-      event: PostgresChangeEvent.all,
-      schema: 'public',
-      table: 'likes',
-      callback: (payload) {
-        if (mounted) {
-          final eventType = payload.eventType;
-          final postId = (payload.newRecord['post_id'] ??
-                  payload.oldRecord['post_id'] ??
-                  '')
-              .toString();
-          if (postId != widget.post.id) {
-            return;
-          }
-
-          final currentUserId = supabase.auth.currentUser?.id;
-          final likeUserId = (payload.newRecord['user_id'] ??
-                  payload.oldRecord['user_id'] ??
-                  '')
-              .toString();
-
-          if (eventType == PostgresChangeEvent.insert) {
-            setState(() {
-              _likesCount++;
-              if (currentUserId == likeUserId) {
-                _isLikedByMe = true;
-              }
-            });
-          } else if (eventType == PostgresChangeEvent.delete) {
-            setState(() {
-              if (_likesCount > 0) {
-                _likesCount--;
-              }
-              if (currentUserId == likeUserId) {
-                _isLikedByMe = false;
-              }
-            });
-          }
-        }
-      },
-    );
-
-    _likesChannel!.subscribe();
-  }
-
-  void _unsubscribeFromLikes() {
-    _likesChannel?.unsubscribe();
-    supabase.realtime.removeChannel(_likesChannel!);
+    _mediaPageController = PageController();
   }
 
   Future<void> _toggleLike() async {
-    final currentUserId = supabase.auth.currentUser?.id;
+    final currentUserId = context.read<AuthController>().currentUser?.id;
     if (currentUserId == null) {
       return;
     }
@@ -203,51 +140,78 @@ class _PostDetailPageState extends State<_PostDetailPage> {
     try {
       final wasLiked = _isLikedByMe;
 
-      // Optimistic update
       setState(() {
         _isLikedByMe = !wasLiked;
         _likesCount += wasLiked ? -1 : 1;
       });
 
-      if (wasLiked) {
-        // Unlike
-        await supabase
-            .from('likes')
-            .delete()
-            .eq('user_id', currentUserId)
-            .eq('post_id', widget.post.id);
-      } else {
-        // Like
-        await supabase.from('likes').insert({
-          'id': const Uuid().v4(),
-          'user_id': currentUserId,
-          'post_id': widget.post.id,
-        });
-      }
+      await context.read<FeedController>().toggleLike(
+        widget.post.id,
+        currentUserId,
+      );
     } catch (e) {
-      // Revert on error
+      if (!mounted) {
+        return;
+      }
+
       setState(() {
         _isLikedByMe = !_isLikedByMe;
         _likesCount += _isLikedByMe ? 1 : -1;
       });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
-      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
+  }
+
+  Future<void> _openComments() async {
+    final result = await Navigator.push<int>(
+      context,
+      MaterialPageRoute(
+        builder:
+            (_) => ChangeNotifierProvider(
+              create: (_) => CommentsController(),
+              child: CommentsScreen(
+                postId: widget.post.id,
+                postImageUrl: widget.post.primaryImage,
+              ),
+            ),
+      ),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    if (result != null) {
+      setState(() {
+        _commentCount = result;
+      });
+      widget.onCommentCountChanged?.call(widget.post.id, result);
+      return;
+    }
+
+    final count = await context.read<FeedController>().fetchCommentCount(
+      widget.post.id,
+    );
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _commentCount = count;
+    });
+    widget.onCommentCountChanged?.call(widget.post.id, _commentCount);
   }
 
   @override
   void dispose() {
-    _unsubscribeFromComments();
-    _unsubscribeFromLikes();
+    _mediaPageController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = widget.post.imageUrl?.trim() ?? '';
     final caption = widget.post.content?.trim() ?? '';
     final profile = widget.post.profile;
 
@@ -258,22 +222,98 @@ class _PostDetailPageState extends State<_PostDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (imageUrl.isNotEmpty)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.of(context).size.height * 0.6,
+                if (_imageUrls.isNotEmpty)
+                  SizedBox(
+                    height: MediaQuery.of(context).size.height * 0.6,
+                    child: Stack(
+                      children: [
+                        PageView.builder(
+                          controller: _mediaPageController,
+                          itemCount: _imageUrls.length,
+                          onPageChanged: (index) {
+                            if (!mounted) {
+                              return;
+                            }
+                            setState(() {
+                              _mediaIndex = index;
+                            });
+                          },
+                          itemBuilder: (context, index) {
+                            return LayoutBuilder(
+                              builder: (context, constraints) {
+                                final dpr =
+                                    MediaQuery.of(context).devicePixelRatio;
+                                final cacheWidth =
+                                    (constraints.maxWidth * dpr).round();
+                                final cacheHeight =
+                                    (constraints.maxHeight * dpr).round();
+
+                                return CachedNetworkImage(
+                                  imageUrl: _imageUrls[index],
+                                  fit: BoxFit.cover,
+                                  memCacheWidth:
+                                      cacheWidth > 0 ? cacheWidth : null,
+                                  memCacheHeight:
+                                      cacheHeight > 0 ? cacheHeight : null,
+                                  placeholder:
+                                      (_, __) =>
+                                          Container(color: AppColors.surface),
+                                  errorWidget:
+                                      (_, __, ___) => Center(
+                                        child: Text(
+                                          'Image not found',
+                                          style: AppTextStyles.bodySmall,
+                                        ),
+                                      ),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                        if (_imageUrls.length > 1)
+                          Positioned(
+                            top: 10,
+                            right: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '${_mediaIndex + 1} / ${_imageUrls.length}',
+                                style: AppTextStyles.bodySmall.copyWith(
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                    child: Image.network(
-                      imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Center(
-                          child: Text(
-                            'Image not found',
-                            style: AppTextStyles.bodySmall,
+                  ),
+                if (_imageUrls.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(_imageUrls.length, (index) {
+                        final isActive = _mediaIndex == index;
+                        return Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          width: isActive ? 8 : 6,
+                          height: isActive ? 8 : 6,
+                          decoration: BoxDecoration(
+                            color:
+                                isActive
+                                    ? AppColors.accent
+                                    : AppColors.muted.withValues(alpha: 0.45),
+                            shape: BoxShape.circle,
                           ),
                         );
-                      },
+                      }),
                     ),
                   ),
                 Container(
@@ -313,9 +353,10 @@ class _PostDetailPageState extends State<_PostDetailPage> {
                                   _isLikedByMe
                                       ? Icons.favorite
                                       : Icons.favorite_border,
-                                  color: _isLikedByMe
-                                      ? AppColors.error
-                                      : AppColors.muted,
+                                  color:
+                                      _isLikedByMe
+                                          ? AppColors.error
+                                          : AppColors.muted,
                                   size: 20,
                                 ),
                                 const SizedBox(width: 6),
@@ -328,21 +369,7 @@ class _PostDetailPageState extends State<_PostDetailPage> {
                           ),
                           const SizedBox(width: 24),
                           GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder:
-                                      (_) => ChangeNotifierProvider(
-                                        create: (_) => CommentsController(),
-                                        child: CommentsScreen(
-                                          postId: widget.post.id,
-                                          postImageUrl: widget.post.imageUrl,
-                                        ),
-                                      ),
-                                ),
-                              );
-                            },
+                            onTap: _openComments,
                             child: Row(
                               children: [
                                 const Icon(
