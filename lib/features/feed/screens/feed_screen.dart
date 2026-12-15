@@ -8,6 +8,8 @@ import '../controllers/feed_controller.dart';
 import '../widgets/post_card.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../profile/controllers/profile_controller.dart';
+import '../../stories/controllers/story_controller.dart';
+import '../../stories/widgets/stories_bar.dart';
 
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});
@@ -23,17 +25,25 @@ class _FeedScreenState extends State<FeedScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final authController = context.read<AuthController>();
       final feedController = context.read<FeedController>();
+      final storyController = context.read<StoryController>();
       if (authController.isAuthenticated) {
-        feedController.loadPosts(authController.currentUser!.id);
+        final userId = authController.currentUser!.id;
+        feedController.loadPosts(userId);
+        storyController.loadStories(userId);
       }
     });
   }
 
-  void _refreshFeed() async {
+  Future<void> _refreshFeed() async {
     final authController = context.read<AuthController>();
     final feedController = context.read<FeedController>();
+    final storyController = context.read<StoryController>();
     if (authController.isAuthenticated) {
-      await feedController.loadPosts(authController.currentUser!.id);
+      final userId = authController.currentUser!.id;
+      await Future.wait([
+        feedController.loadPosts(userId),
+        storyController.loadStories(userId),
+      ]);
     }
   }
 
@@ -60,13 +70,18 @@ class _FeedScreenState extends State<FeedScreen> {
           }
 
           return RefreshIndicator(
-            onRefresh: () async => _refreshFeed(),
+            onRefresh: _refreshFeed,
             color: AppColors.accent,
             child: ListView.builder(
-              itemCount: feedController.posts.length,
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: feedController.posts.length + 1,
               itemBuilder: (context, index) {
+                if (index == 0) {
+                  return const StoriesBar();
+                }
+
                 // Posts
-                final post = feedController.posts[index];
+                final post = feedController.posts[index - 1];
 
                 return PostCard(
                   post: post,

@@ -8,6 +8,7 @@ import 'features/profile/controllers/profile_controller.dart';
 import 'features/messages/controllers/messages_controller.dart';
 import 'features/search/controllers/search_controller.dart'
     as search_controller;
+import 'features/stories/controllers/story_controller.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,6 +23,7 @@ void main() async {
         ChangeNotifierProvider(
           create: (_) => search_controller.SearchController(),
         ),
+        ChangeNotifierProvider(create: (_) => StoryController()),
       ],
       child: const App(),
     ),

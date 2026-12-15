@@ -16,6 +16,7 @@ import '../../feed/controllers/feed_controller.dart';
 import '../../messages/controllers/messages_controller.dart';
 import '../../messages/screens/chat_screen.dart';
 import '../../search/controllers/search_controller.dart' as search_controller;
+import '../../stories/controllers/story_controller.dart';
 import '../controllers/profile_controller.dart';
 import 'edit_profile_screen.dart';
 import 'photo_carousel_screen.dart';
@@ -92,12 +93,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final profileController = context.read<ProfileController>();
     final messagesController = context.read<MessagesController>();
     final searchController = context.read<search_controller.SearchController>();
+    final storyController = context.read<StoryController>();
 
     await context.read<AuthController>().logout();
     feedController.resetState();
     profileController.resetState();
     messagesController.resetState();
     searchController.clearSearch();
+    storyController.resetState();
     TabNavigationService.setTabIndex(0);
   }
 

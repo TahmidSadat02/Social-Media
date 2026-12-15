@@ -10,6 +10,7 @@ import 'features/feed/screens/create_photo_post_screen.dart';
 import 'features/profile/screens/profile_screen.dart';
 import 'features/messages/screens/messages_screen.dart';
 import 'features/search/screens/search_screen.dart';
+import 'features/stories/screens/create_story_screen.dart';
 import 'features/auth/controllers/auth_controller.dart';
 import 'features/feed/controllers/feed_controller.dart';
 
@@ -175,6 +176,68 @@ class _MainAppState extends State<_MainApp> {
     }
   }
 
+  Future<void> _handleCreateStoryTap() async {
+    final authController = context.read<AuthController>();
+    final user = authController.currentUser;
+    if (user == null) {
+      return;
+    }
+
+    final pickedImages = await _imagePicker.pickMultiImage(imageQuality: 85);
+    if (pickedImages.isEmpty || !mounted) {
+      return;
+    }
+
+    final created = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder:
+            (context) => CreateStoryScreen(
+              initialImages: pickedImages.take(10).toList(),
+            ),
+      ),
+    );
+
+    if (created == true && mounted) {
+      widget.onTabChanged(0);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Story shared for 24 hours')),
+      );
+    }
+  }
+
+  void _showCreateMenu() {
+    showModalBottomSheet(
+      context: context,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.auto_awesome),
+                title: const Text('Add Story'),
+                subtitle: const Text('Images only • Disappears after 24 hours'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _handleCreateStoryTap();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Create Post'),
+                subtitle: const Text('Share photos to feed & profile'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _handleCreatePhotoPostTap();
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -184,7 +247,7 @@ class _MainAppState extends State<_MainApp> {
         currentIndex: widget.currentTabIndex,
         onTap: (index) {
           if (index == 2) {
-            _handleCreatePhotoPostTap();
+            _showCreateMenu();
             return;
           }
           widget.onTabChanged(index);
