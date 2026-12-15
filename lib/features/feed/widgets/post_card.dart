@@ -258,55 +258,77 @@ class _PostMediaCarouselState extends State<_PostMediaCarousel> {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-            height: 320,
-            child: Stack(
-              children: [
-                PageView.builder(
-                  controller: _pageController,
-                  itemCount: imageUrls.length,
-                  onPageChanged: (index) {
-                    setState(() {
-                      _currentIndex = index;
-                    });
-                  },
-                  itemBuilder: (context, index) {
-                    final imageUrl = imageUrls[index];
-                    return Image.network(
-                      imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Container(
-                          color: AppColors.background,
-                          child: const Center(child: Text('Image not found')),
-                        );
-                      },
-                    );
-                  },
-                ),
-                if (widget.post.hasMultipleImages)
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
+          child: Container(
+            color: AppColors.background,
+            child:
+                imageUrls.length == 1
+                    ? ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 480),
+                      child: Image.network(
+                        imageUrls.first,
+                        fit: BoxFit.contain,
+                        width: double.infinity,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            height: 220,
+                            color: AppColors.background,
+                            child: const Center(child: Text('Image not found')),
+                          );
+                        },
                       ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        '${_currentIndex + 1}/${imageUrls.length}',
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: Colors.white,
-                        ),
+                    )
+                    : SizedBox(
+                      height: 380,
+                      child: Stack(
+                        children: [
+                          PageView.builder(
+                            controller: _pageController,
+                            itemCount: imageUrls.length,
+                            onPageChanged: (index) {
+                              setState(() {
+                                _currentIndex = index;
+                              });
+                            },
+                            itemBuilder: (context, index) {
+                              final imageUrl = imageUrls[index];
+                              return Image.network(
+                                imageUrl,
+                                fit: BoxFit.contain,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return Container(
+                                    color: AppColors.background,
+                                    child: const Center(
+                                      child: Text('Image not found'),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                          if (widget.post.hasMultipleImages)
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.55),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  '${_currentIndex + 1}/${imageUrls.length}',
+                                  style: AppTextStyles.bodySmall.copyWith(
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                  ),
-              ],
-            ),
           ),
         ),
         if (widget.post.hasMultipleImages)

@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../supabase_config.dart';
 import '../../../models/user_model.dart';
 import '../../../core/utils/validators.dart';
@@ -10,11 +12,14 @@ class AuthController extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   bool _isAuthenticated = false;
+  bool _isPasswordRecovery = false;
+  StreamSubscription<AuthState>? _authSubscription;
 
   UserModel? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
   String? get error => _error;
   bool get isAuthenticated => _isAuthenticated;
+  bool get isPasswordRecovery => _isPasswordRecovery;
 
   String _mapAuthError(Object error) {
     final raw = error.toString();
@@ -33,10 +38,39 @@ class AuthController extends ChangeNotifier {
       return 'Please verify your email before logging in.';
     }
 
+    if (normalized.contains('rate limit') ||
+        normalized.contains('only request this after')) {
+      return 'Too many reset requests. Please wait a moment before trying again.';
+    }
+
+    if (normalized.contains('new password should be different')) {
+      return 'New password must be different from your current password.';
+    }
+
+    if (error is AuthException) {
+      return error.message;
+    }
+
     return raw;
   }
 
+  void _listenToAuthChanges() {
+    _authSubscription ??= supabase.auth.onAuthStateChange.listen((data) {
+      if (data.event == AuthChangeEvent.passwordRecovery) {
+        _isPasswordRecovery = true;
+        _error = null;
+        notifyListeners();
+      } else if (data.event == AuthChangeEvent.signedOut) {
+        _isPasswordRecovery = false;
+        _isAuthenticated = false;
+        _currentUser = null;
+        notifyListeners();
+      }
+    });
+  }
+
   Future<void> initialize() async {
+    _listenToAuthChanges();
     try {
       _isLoading = true;
       _error = null;
@@ -67,7 +101,10 @@ class AuthController extends ChangeNotifier {
       _error = null;
       notifyListeners();
 
-      final emailError = Validators.validateEmail(email);
+      final trimmedEmail = email.trim();
+      final trimmedUsername = username.trim();
+
+      final emailError = Validators.validateEmail(trimmedEmail);
       if (emailError != null) {
         _error = emailError;
         _isLoading = false;
@@ -83,7 +120,7 @@ class AuthController extends ChangeNotifier {
         return;
       }
 
-      final usernameError = Validators.validateUsername(username);
+      final usernameError = Validators.validateUsername(trimmedUsername);
       if (usernameError != null) {
         _error = usernameError;
         _isLoading = false;
@@ -93,7 +130,7 @@ class AuthController extends ChangeNotifier {
 
       // Sign up with Supabase
       final response = await supabase.auth.signUp(
-        email: email,
+        email: trimmedEmail,
         password: password,
       );
 
@@ -104,15 +141,15 @@ class AuthController extends ChangeNotifier {
       // Create profile in database
       await supabase.from('profiles').insert({
         'id': response.user!.id,
-        'username': username,
-        'full_name': username,
+        'username': trimmedUsername,
+        'full_name': trimmedUsername,
         'created_at': DateTime.now().toIso8601String(),
       });
 
       _currentUser = UserModel(
         id: response.user!.id,
-        username: username,
-        fullName: username,
+        username: trimmedUsername,
+        fullName: trimmedUsername,
         createdAt: DateTime.now(),
       );
 
@@ -132,8 +169,9 @@ class AuthController extends ChangeNotifier {
       _error = null;
       notifyListeners();
 
+      final trimmedEmail = email.trim();
       final response = await supabase.auth.signInWithPassword(
-        email: email,
+        email: trimmedEmail,
         password: password,
       );
 
@@ -152,12 +190,81 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  Future<bool> sendPasswordResetEmail({required String email}) async {
+    final trimmedEmail = email.trim();
+    final emailError = Validators.validateEmail(trimmedEmail);
+    if (emailError != null) {
+      _error = emailError;
+      notifyListeners();
+      return false;
+    }
+
+    try {
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+
+      await supabase.auth.resetPasswordForEmail(
+        trimmedEmail,
+        redirectTo: kIsWeb ? Uri.base.origin : null,
+      );
+      return true;
+    } catch (e) {
+      _error = _mapAuthError(e);
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> updatePassword({required String newPassword}) async {
+    final passwordError = Validators.validatePassword(newPassword);
+    if (passwordError != null) {
+      _error = passwordError;
+      notifyListeners();
+      return false;
+    }
+
+    try {
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+
+      final response = await supabase.auth.updateUser(
+        UserAttributes(password: newPassword),
+      );
+
+      final user = response.user ?? supabase.auth.currentUser;
+      if (user != null) {
+        await _loadUserProfile(user.id);
+        _isAuthenticated = true;
+      } else {
+        _isAuthenticated = false;
+      }
+      _isPasswordRecovery = false;
+      return true;
+    } catch (e) {
+      _error = _mapAuthError(e);
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> cancelPasswordRecovery() async {
+    _isPasswordRecovery = false;
+    await logout();
+  }
+
   Future<void> logout() async {
     try {
       _isLoading = true;
       await supabase.auth.signOut();
       _currentUser = null;
       _isAuthenticated = false;
+      _isPasswordRecovery = false;
       _error = null;
     } catch (e) {
       _error = _mapAuthError(e);
@@ -177,5 +284,11 @@ class AuthController extends ChangeNotifier {
   void clearError() {
     _error = null;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
   }
 }

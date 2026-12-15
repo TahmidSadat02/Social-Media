@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'core/constants/app_colors.dart';
 import 'core/utils/tab_navigation_service.dart';
 import 'features/auth/screens/login_screen.dart';
+import 'features/auth/screens/reset_password_screen.dart';
 import 'features/feed/screens/feed_screen.dart';
 import 'features/feed/screens/create_photo_post_screen.dart';
 import 'features/profile/screens/profile_screen.dart';
@@ -50,9 +51,21 @@ class _AppState extends State<App> {
   Widget build(BuildContext context) {
     return Consumer<AuthController>(
       builder: (context, authController, _) {
+        // Show password recovery screen when returning from a reset link
+        if (authController.isPasswordRecovery) {
+          return MaterialApp(
+            key: const ValueKey('password_recovery'),
+            home: const ResetPasswordScreen(),
+            routes: {'/login': (context) => const LoginScreen()},
+            theme: _buildTheme(),
+            debugShowCheckedModeBanner: false,
+          );
+        }
+
         // Show login screen if not authenticated
         if (!authController.isAuthenticated) {
           return MaterialApp(
+            key: const ValueKey('unauthenticated'),
             home: const LoginScreen(),
             routes: {'/login': (context) => const LoginScreen()},
             theme: _buildTheme(),
@@ -62,6 +75,7 @@ class _AppState extends State<App> {
 
         // Show main app with bottom nav if authenticated
         return MaterialApp(
+          key: ValueKey('authenticated_${authController.currentUser!.id}'),
           home: _MainApp(
             currentUserId: authController.currentUser!.id,
             currentTabIndex: _currentTabIndex,
@@ -140,20 +154,24 @@ class _MainAppState extends State<_MainApp> {
       return;
     }
 
-    final selectedPaths = pickedImages.take(10).map((x) => x.path).toList();
+    final selectedImages = pickedImages.take(10).toList();
 
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (context) => CreatePhotoPostScreen(imagePaths: selectedPaths),
+        builder: (context) => CreatePhotoPostScreen(images: selectedImages),
       ),
     );
 
     if (created == true && mounted) {
+      final messenger = ScaffoldMessenger.of(context);
       await context.read<FeedController>().loadPosts(user.id);
+      if (!mounted) {
+        return;
+      }
       widget.onTabChanged(0);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Post shared successfully')));
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Post shared successfully')),
+      );
     }
   }
 

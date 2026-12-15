@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -74,24 +75,35 @@ class _PhotoCarouselScreenState extends State<PhotoCarouselScreen> {
         ),
         centerTitle: true,
       ),
-      body: PageView.builder(
-        controller: _pageController,
-        onPageChanged: (index) {
-          if (!mounted) {
-            return;
-          }
-          setState(() {
-            _currentIndex = index;
-          });
-        },
-        itemCount: widget.posts.length,
-        itemBuilder: (context, index) {
-          final post = widget.posts[index];
-          return _PostDetailPage(
-            post: post,
-            onCommentCountChanged: widget.onCommentCountChanged,
-          );
-        },
+      body: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(
+          dragDevices: const {
+            PointerDeviceKind.touch,
+            PointerDeviceKind.mouse,
+            PointerDeviceKind.trackpad,
+            PointerDeviceKind.stylus,
+          },
+        ),
+        child: PageView.builder(
+          controller: _pageController,
+          scrollDirection: Axis.vertical,
+          onPageChanged: (index) {
+            if (!mounted) {
+              return;
+            }
+            setState(() {
+              _currentIndex = index;
+            });
+          },
+          itemCount: widget.posts.length,
+          itemBuilder: (context, index) {
+            final post = widget.posts[index];
+            return _PostDetailPage(
+              post: post,
+              onCommentCountChanged: widget.onCommentCountChanged,
+            );
+          },
+        ),
       ),
     );
   }
@@ -218,39 +230,39 @@ class _PostDetailPageState extends State<_PostDetailPage> {
     return Builder(
       builder: (context) {
         try {
-          return SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_imageUrls.isNotEmpty)
-                  SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.6,
-                    child: Stack(
-                      children: [
-                        PageView.builder(
-                          controller: _mediaPageController,
-                          itemCount: _imageUrls.length,
-                          onPageChanged: (index) {
-                            if (!mounted) {
-                              return;
-                            }
-                            setState(() {
-                              _mediaIndex = index;
-                            });
-                          },
-                          itemBuilder: (context, index) {
-                            return LayoutBuilder(
-                              builder: (context, constraints) {
-                                final dpr =
-                                    MediaQuery.of(context).devicePixelRatio;
-                                final cacheWidth =
-                                    (constraints.maxWidth * dpr).round();
-                                final cacheHeight =
-                                    (constraints.maxHeight * dpr).round();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_imageUrls.isNotEmpty)
+                Expanded(
+                  child: Stack(
+                    children: [
+                      PageView.builder(
+                        controller: _mediaPageController,
+                        itemCount: _imageUrls.length,
+                        onPageChanged: (index) {
+                          if (!mounted) {
+                            return;
+                          }
+                          setState(() {
+                            _mediaIndex = index;
+                          });
+                        },
+                        itemBuilder: (context, index) {
+                          return LayoutBuilder(
+                            builder: (context, constraints) {
+                              final dpr =
+                                  MediaQuery.of(context).devicePixelRatio;
+                              final cacheWidth =
+                                  (constraints.maxWidth * dpr).round();
+                              final cacheHeight =
+                                  (constraints.maxHeight * dpr).round();
 
-                                return CachedNetworkImage(
+                              return Container(
+                                color: AppColors.background,
+                                child: CachedNetworkImage(
                                   imageUrl: _imageUrls[index],
-                                  fit: BoxFit.cover,
+                                  fit: BoxFit.contain,
                                   memCacheWidth:
                                       cacheWidth > 0 ? cacheWidth : null,
                                   memCacheHeight:
@@ -265,142 +277,148 @@ class _PostDetailPageState extends State<_PostDetailPage> {
                                           style: AppTextStyles.bodySmall,
                                         ),
                                       ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                        if (_imageUrls.length > 1)
-                          Positioned(
-                            top: 10,
-                            right: 10,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.55),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                '${_mediaIndex + 1} / ${_imageUrls.length}',
-                                style: AppTextStyles.bodySmall.copyWith(
-                                  color: Colors.white,
                                 ),
-                              ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      if (_imageUrls.length > 1)
+                        Positioned(
+                          top: 10,
+                          right: 10,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
                             ),
-                          ),
-                      ],
-                    ),
-                  ),
-                if (_imageUrls.length > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(_imageUrls.length, (index) {
-                        final isActive = _mediaIndex == index;
-                        return Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 3),
-                          width: isActive ? 8 : 6,
-                          height: isActive ? 8 : 6,
-                          decoration: BoxDecoration(
-                            color:
-                                isActive
-                                    ? AppColors.accent
-                                    : AppColors.muted.withValues(alpha: 0.45),
-                            shape: BoxShape.circle,
-                          ),
-                        );
-                      }),
-                    ),
-                  ),
-                Container(
-                  color: AppColors.surface,
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      InkWell(
-                        onTap:
-                            profile == null
-                                ? null
-                                : () {
-                                  Navigator.pop(context);
-                                  navigateToProfile(context, profile.id);
-                                },
-                        borderRadius: BorderRadius.circular(8),
-                        child: SizedBox(
-                          height: 44,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.55),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                             child: Text(
-                              profile?.username ?? 'Unknown',
-                              style: AppTextStyles.bodyLarge,
+                              '${_mediaIndex + 1} / ${_imageUrls.length}',
+                              style: AppTextStyles.bodySmall.copyWith(
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          GestureDetector(
-                            onTap: _toggleLike,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  _isLikedByMe
-                                      ? Icons.favorite
-                                      : Icons.favorite_border,
-                                  color:
-                                      _isLikedByMe
-                                          ? AppColors.error
-                                          : AppColors.muted,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '$_likesCount likes',
-                                  style: AppTextStyles.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          GestureDetector(
-                            onTap: _openComments,
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.mode_comment_outlined,
-                                  size: 18,
-                                  color: AppColors.muted,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '$_commentCount comments',
-                                  style: AppTextStyles.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        TimeAgoFormatter.format(widget.post.createdAt),
-                        style: AppTextStyles.bodySmall,
-                      ),
-                      if (caption.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(caption, style: AppTextStyles.bodyMedium),
-                      ],
                     ],
                   ),
                 ),
-              ],
-            ),
+              if (_imageUrls.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(_imageUrls.length, (index) {
+                      final isActive = _mediaIndex == index;
+                      return Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: isActive ? 8 : 6,
+                        height: isActive ? 8 : 6,
+                        decoration: BoxDecoration(
+                          color:
+                              isActive
+                                  ? AppColors.accent
+                                  : AppColors.muted.withValues(alpha: 0.45),
+                          shape: BoxShape.circle,
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              Container(
+                color: AppColors.surface,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    InkWell(
+                      onTap:
+                          profile == null
+                              ? null
+                              : () {
+                                Navigator.pop(context);
+                                navigateToProfile(context, profile.id);
+                              },
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(
+                        height: 44,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            profile?.username ?? 'Unknown',
+                            style: AppTextStyles.bodyLarge,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        GestureDetector(
+                          onTap: _toggleLike,
+                          child: Row(
+                            children: [
+                              Icon(
+                                _isLikedByMe
+                                    ? Icons.favorite
+                                    : Icons.favorite_border,
+                                color:
+                                    _isLikedByMe
+                                        ? AppColors.error
+                                        : AppColors.muted,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '$_likesCount likes',
+                                style: AppTextStyles.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 24),
+                        GestureDetector(
+                          onTap: _openComments,
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.mode_comment_outlined,
+                                size: 18,
+                                color: AppColors.muted,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '$_commentCount comments',
+                                style: AppTextStyles.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      TimeAgoFormatter.format(widget.post.createdAt),
+                      style: AppTextStyles.bodySmall,
+                    ),
+                    if (caption.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 96),
+                        child: SingleChildScrollView(
+                          child: Text(caption, style: AppTextStyles.bodyMedium),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           );
         } catch (_) {
           return Center(

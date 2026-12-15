@@ -6,6 +6,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/utils/validators.dart';
 import '../controllers/auth_controller.dart';
+import 'forgot_password_screen.dart';
 import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -96,7 +97,30 @@ class _LoginScreenState extends State<LoginScreen> {
                   obscureText: true,
                   validator: Validators.validatePassword,
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: GestureDetector(
+                    onTap: () {
+                      authController.clearError();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder:
+                              (context) => ForgotPasswordScreen(
+                                initialEmail: _emailController.text.trim(),
+                              ),
+                        ),
+                      );
+                    },
+                    child: Text(
+                      'Forgot password?',
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.accent,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
                 AppButton(
                   label: 'Login',
                   onPressed: () => _handleLogin(authController),

@@ -137,23 +137,26 @@ class _PhotoPostDetailScreenState extends State<PhotoPostDetailScreen> {
                                 final cacheHeight =
                                     (constraints.maxHeight * dpr).round();
 
-                                return CachedNetworkImage(
-                                  imageUrl: _imageUrls[index],
-                                  fit: BoxFit.cover,
-                                  memCacheWidth:
-                                      cacheWidth > 0 ? cacheWidth : null,
-                                  memCacheHeight:
-                                      cacheHeight > 0 ? cacheHeight : null,
-                                  placeholder:
-                                      (_, __) =>
-                                          Container(color: AppColors.surface),
-                                  errorWidget:
-                                      (_, __, ___) => Center(
-                                        child: Text(
-                                          'Image not found',
-                                          style: AppTextStyles.bodySmall,
+                                return Container(
+                                  color: AppColors.background,
+                                  child: CachedNetworkImage(
+                                    imageUrl: _imageUrls[index],
+                                    fit: BoxFit.contain,
+                                    memCacheWidth:
+                                        cacheWidth > 0 ? cacheWidth : null,
+                                    memCacheHeight:
+                                        cacheHeight > 0 ? cacheHeight : null,
+                                    placeholder:
+                                        (_, __) =>
+                                            Container(color: AppColors.surface),
+                                    errorWidget:
+                                        (_, __, ___) => Center(
+                                          child: Text(
+                                            'Image not found',
+                                            style: AppTextStyles.bodySmall,
+                                          ),
                                         ),
-                                      ),
+                                  ),
                                 );
                               },
                             );

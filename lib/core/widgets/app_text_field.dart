@@ -30,12 +30,22 @@ class AppTextField extends StatefulWidget {
 
 class _AppTextFieldState extends State<AppTextField> {
   late FocusNode _focusNode;
+  late bool _isObscured;
   String? _errorText;
 
   @override
   void initState() {
     super.initState();
     _focusNode = FocusNode();
+    _isObscured = widget.obscureText;
+  }
+
+  @override
+  void didUpdateWidget(covariant AppTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.obscureText != widget.obscureText) {
+      _isObscured = widget.obscureText;
+    }
   }
 
   @override
@@ -62,7 +72,7 @@ class _AppTextFieldState extends State<AppTextField> {
           controller: widget.controller,
           focusNode: _focusNode,
           keyboardType: widget.keyboardType,
-          obscureText: widget.obscureText,
+          obscureText: _isObscured,
           maxLines: widget.obscureText ? 1 : widget.maxLines,
           minLines: widget.minLines,
           onChanged: (_) {
@@ -77,6 +87,22 @@ class _AppTextFieldState extends State<AppTextField> {
             hintStyle: AppTextStyles.bodySmall,
             filled: true,
             fillColor: AppColors.surface,
+            suffixIcon:
+                widget.obscureText
+                    ? IconButton(
+                      icon: Icon(
+                        _isObscured ? Icons.visibility_off : Icons.visibility,
+                        color: AppColors.muted,
+                        size: 20,
+                      ),
+                      tooltip: _isObscured ? 'Show password' : 'Hide password',
+                      onPressed: () {
+                        setState(() {
+                          _isObscured = !_isObscured;
+                        });
+                      },
+                    )
+                    : null,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: AppColors.muted),
