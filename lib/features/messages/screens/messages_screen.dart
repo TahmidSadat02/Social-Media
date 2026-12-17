@@ -86,15 +86,19 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
               return GestureDetector(
                 onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder:
-                          (context) => ChatScreen(
-                            otherUserId: conversation['user_id'],
-                            otherUserName: user.username,
-                          ),
-                    ),
-                  );
+                  Navigator.of(context)
+                      .push(
+                        MaterialPageRoute(
+                          builder:
+                              (context) => ChatScreen(
+                                otherUserId: conversation['user_id'],
+                                otherUserName: user.username,
+                              ),
+                        ),
+                      )
+                      .then((_) {
+                        if (mounted) _loadConversations();
+                      });
                 },
                 child: Container(
                   color: AppColors.surface,

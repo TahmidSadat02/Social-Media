@@ -21,7 +21,7 @@ This file tracks the step-by-step state of the project and is updated after ever
 - **Feed (`lib/features/feed/`):** Post feed, compose text/photo posts, like/unlike, pull-to-refresh (`FeedController`, `FeedScreen`, `CreatePhotoPostScreen`, `PostCard`, `PostComposer`).
 - **Comments (`lib/features/comments/`):** View and add comments on posts (`CommentsController`, `CommentsScreen`).
 - **Profile (`lib/features/profile/`):** View profiles, edit profile/bio, follow/unfollow, scrollable photo carousel & photo post detail (`ProfileController`, `ProfileScreen`, `EditProfileScreen`, `PhotoCarouselScreen`, `PhotoPostDetailScreen`).
-- **Messages (`lib/features/messages/`):** Conversation list & direct messaging (`MessagesController`, `MessagesScreen`, `ChatScreen`).
+- **Messages (`lib/features/messages/`):** Conversation list & direct messaging with rich media support — text, large emoji rendering, image attachments (uploaded to Supabase Storage `posts` bucket under `messages/`) with optional captions and full-screen zoom viewer, and 12 built-in vector/badge stickers (`MessagesController`, `MessagesScreen`, `ChatScreen`, `RichMediaPicker`, `ChatStickers`).
 - **Search (`lib/features/search/`):** User search (`SearchController`, `SearchScreen`).
 - **Core (`lib/core/`, `lib/models/`):** Dark theme (`AppColors`, `AppTextStyles`), reusable widgets (`AppButton`, `AppTextField` with password visibility eye toggle, `AvatarWidget`, `LoadingWidget`), validators, time-ago helper, data models.
 
@@ -59,6 +59,8 @@ This file tracks the step-by-step state of the project and is updated after ever
 - [ ] Confirm Redirect URL in Supabase Dashboard (**Authentication → URL Configuration**) includes your running web URL (e.g., `http://localhost:56111` or deployed domain) so password reset email links redirect back to the app. Note: Supabase Auth rejected `sadat@gmail.com` on `/recover` (`Email address "sadat@gmail.com" is invalid`); use a real/valid email or custom SMTP when testing password reset emails.
 - [ ] Real-time message subscriptions (`lib/features/messages/controllers/messages_controller.dart`)
 - [ ] Automated widget/unit tests (`test/`)
+- [x] **Messages Rich Media (`lib/features/messages/`):** Added image, emoji, and sticker sending options in direct messages (`MessageModel`, `MessagesController`, `ChatScreen`, `MessagesScreen`, `RichMediaPicker`, `ChatStickers`) backed by Supabase migration `add_messages_rich_media_columns` (`message_type`, `media_url`, `sticker_id`).
+- [ ] **Profile Sticker Customization (`lib/features/profile/`):** Allow users to design their profile by placing up to 3 different stickers anywhere on their profile (via drag-and-drop or selecting from keyboard stickers).
 
 ---
 
@@ -68,3 +70,4 @@ This file tracks the step-by-step state of the project and is updated after ever
 - **2026-12-14 (Forgot Password):** Added Forgot Password & Password Recovery flow across `AuthController`, `ForgotPasswordScreen`, `ResetPasswordScreen`, `LoginScreen`, and `App`; verified with `flutter analyze` and `flutter build web --no-pub`.
 - **2026-12-14 (Password Eye Toggle):** Added password show/hide eye button to `AppTextField` in `lib/core/widgets/app_text_field.dart` and verified with `flutter analyze`.
 - **2026-12-14 (Login Navigation Fix):** Fixed stuck-on-`/login` bug after logout/re-login via `ValueKey`s on `MaterialApp` in `lib/app.dart`, cleaned up `_logout()` in `lib/features/profile/screens/profile_screen.dart`, trimmed auth inputs in `AuthController`, and verified with `flutter analyze` and `flutter build web --no-pub`.
+- **2026-12-17 (Messages Rich Media):** Applied Supabase migration `add_messages_rich_media_columns` (`message_type`, `media_url`, `sticker_id`), updated `MESSAGES_TABLE.sql` and `MessageModel`, added `ChatStickers` and `RichMediaPicker`, updated `MessagesController`, `ChatScreen`, and `MessagesScreen`, and verified with `flutter analyze` and `flutter build web --no-pub`.
