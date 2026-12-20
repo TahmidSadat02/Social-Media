@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../../supabase_config.dart';
 import '../../../models/user_model.dart';
 import '../../../models/post_model.dart';
+import '../models/profile_customization.dart';
 
 class ProfileController extends ChangeNotifier {
   final supabase = SupabaseConfig.client;
@@ -293,6 +294,43 @@ class ProfileController extends ChangeNotifier {
       _user = _user?.copyWith(avatarUrl: avatarUrl);
     } catch (e) {
       _error = e.toString();
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> updateProfileCustomization({
+    required String userId,
+    required String? glassColorHex,
+    required List<ProfileSticker> stickers,
+  }) async {
+    try {
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+
+      final normalizedHex = ProfileGlassPalette.normalizeHex(glassColorHex);
+      final sanitizedStickers = ProfileSticker.sanitizeList(stickers);
+
+      await supabase
+          .from('profiles')
+          .update({
+            'profile_glass_color': normalizedHex,
+            'profile_stickers':
+                sanitizedStickers.map((sticker) => sticker.toJson()).toList(),
+          })
+          .eq('id', userId);
+
+      _user = _user?.copyWith(
+        profileGlassColor: normalizedHex,
+        clearProfileGlassColor: normalizedHex == null,
+        profileStickers: sanitizedStickers,
+      );
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      return false;
     } finally {
       _isLoading = false;
       notifyListeners();

@@ -1,9 +1,13 @@
+import '../features/profile/models/profile_customization.dart';
+
 class UserModel {
   final String id;
   final String username;
   final String fullName;
   final String? avatarUrl;
   final String? bio;
+  final String? profileGlassColor;
+  final List<ProfileSticker> profileStickers;
   final DateTime createdAt;
 
   UserModel({
@@ -12,6 +16,8 @@ class UserModel {
     required this.fullName,
     this.avatarUrl,
     this.bio,
+    this.profileGlassColor,
+    this.profileStickers = const [],
     required this.createdAt,
   });
 
@@ -22,6 +28,10 @@ class UserModel {
       fullName: json['full_name'] as String,
       avatarUrl: json['avatar_url'] as String?,
       bio: json['bio'] as String?,
+      profileGlassColor: ProfileGlassPalette.normalizeHex(
+        json['profile_glass_color'] as String?,
+      ),
+      profileStickers: ProfileSticker.parseList(json['profile_stickers']),
       createdAt: DateTime.parse(json['created_at'] as String),
     );
   }
@@ -33,6 +43,8 @@ class UserModel {
       'full_name': fullName,
       'avatar_url': avatarUrl,
       'bio': bio,
+      'profile_glass_color': profileGlassColor,
+      'profile_stickers': profileStickers.map((s) => s.toJson()).toList(),
       'created_at': createdAt.toIso8601String(),
     };
   }
@@ -43,6 +55,9 @@ class UserModel {
     String? fullName,
     String? avatarUrl,
     String? bio,
+    String? profileGlassColor,
+    bool clearProfileGlassColor = false,
+    List<ProfileSticker>? profileStickers,
     DateTime? createdAt,
   }) {
     return UserModel(
@@ -51,6 +66,11 @@ class UserModel {
       fullName: fullName ?? this.fullName,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       bio: bio ?? this.bio,
+      profileGlassColor:
+          clearProfileGlassColor
+              ? null
+              : (profileGlassColor ?? this.profileGlassColor),
+      profileStickers: profileStickers ?? this.profileStickers,
       createdAt: createdAt ?? this.createdAt,
     );
   }
